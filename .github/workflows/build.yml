@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -27,3 +29,16 @@ jobs:
         with:
           name: thuyav-artist-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Keeps the newest APK on its own branch so it can be sent straight to chat.
+      - name: Publish APK to apk-latest branch
+        run: |
+          mkdir -p /tmp/apkbranch
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/apkbranch/ThuyavArtist.apk
+          cd /tmp/apkbranch
+          git init -q -b apk-latest
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add ThuyavArtist.apk
+          git commit -q -m "APK build ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-latest
