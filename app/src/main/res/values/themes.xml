@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.ThuyavArtist" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF101010</item>
+        <item name="android:statusBarColor">#FF101010</item>
+        <item name="android:navigationBarColor">#FF101010</item>
+    </style>
+</resources>
