@@ -35,7 +35,7 @@ class VideoExporter(private val context: Context) {
 
     class EncodedSample(val data: ByteArray, val ptsUs: Long, val flags: Int)
 
-    class EncodedAudio(val format: MediaFormat, val samples: List<EncodedSample>, val durationUs: Long)
+    class EncodedAudio(val format: MediaFormat, val samples: List<EncodedSample>, val durationUs: Long, val delayUs: Long)
 
     fun export(songUri: Uri, scene: Scene, onProgress: (Float) -> Unit): File {
         onProgress(0f)
@@ -100,8 +100,11 @@ class VideoExporter(private val context: Context) {
 
         try {
             val totalFrames = maxOf(1, ceil(audio.durationUs * FPS / 1_000_000.0).toInt())
+            // The AAC encoder puts a short silence at the start, so the song plays that much later.
+            // Move the visuals by the same amount so moves stay on the beat.
+            val audioDelaySec = audio.delayUs / 1_000_000.0
             for (i in 0 until totalFrames) {
-                val t = i.toDouble() / FPS
+                val t = i.toDouble() / FPS - audioDelaySec
                 renderer.draw(canvas, OUT_W, OUT_H, t, scene)
                 drawer.draw(frame)
                 egl.setPresentationTime(i * 1_000_000_000L / FPS)
@@ -236,7 +239,12 @@ class VideoExporter(private val context: Context) {
             }
         }
         val fmt = outFormat ?: throw IllegalStateException("Audio encode aagala")
-        return EncodedAudio(fmt, samples, framesWritten * 1_000_000L / sampleRate)
+        val reported = if (fmt.containsKey("encoder-delay")) fmt.getInteger("encoder-delay") else 0
+        val delaySamples = if (reported > 0) reported else 2048
+        return EncodedAudio(
+            fmt, samples, framesWritten * 1_000_000L / sampleRate,
+            delaySamples * 1_000_000L / sampleRate,
+        )
     }
 
     /** Copies the finished file into the phone's Movies/Thuyav Artist folder. */

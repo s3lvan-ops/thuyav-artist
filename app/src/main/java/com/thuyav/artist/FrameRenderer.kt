@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
@@ -128,25 +127,39 @@ class FrameRenderer {
         }
     }
 
+    /** Fast start, slow finish: the big part of the motion lands right on the beat. */
+    private fun easeOut(x: Double): Double = 1 - (1 - x) * (1 - x) * (1 - x)
+
+    /** Peaks shortly after the beat, then eases back to rest by the next beat. */
+    private fun punch(p: Double): Double {
+        val attack = 0.18
+        return if (p < attack) easeOut(p / attack)
+        else {
+            val x = (p - attack) / (1 - attack)
+            1 - x * x * (3 - 2 * x)
+        }
+    }
+
     private fun applyMove(move: Move, pos: BeatClock.Pos, stickerH: Float, w: Int) {
         val p = pos.phase
         val even = Math.floorMod(pos.index, 2) == 0
         when (move) {
             // jump up and land on the next beat
             Move.HOP -> m.postTranslate(0f, (-stickerH * 0.16 * sin(PI * p)).toFloat())
-            // left on one beat, right on the next
+            // snaps to the other side right on the beat, then holds
             Move.SWAY -> {
                 val dir = if (even) 1.0 else -1.0
-                m.postTranslate((-w * 0.05 * dir * cos(PI * p)).toFloat(), 0f)
+                val e = easeOut((p / 0.3).coerceAtMost(1.0))
+                m.postTranslate((w * 0.05 * dir * (2 * e - 1)).toFloat(), 0f)
             }
-            // lean over and come back
+            // leans over right on the beat, then comes back
             Move.TILT -> {
                 val dir = if (even) 1.0 else -1.0
-                m.postRotate((14.0 * dir * sin(PI * p)).toFloat(), 0f, 0f)
+                m.postRotate((14.0 * dir * punch(p)).toFloat(), 0f, 0f)
             }
-            // one full turn every other beat
+            // one quick full turn starting on every other beat
             Move.SPIN -> if (even) {
-                val e = p * p * (3 - 2 * p)
+                val e = easeOut((p / 0.55).coerceAtMost(1.0))
                 m.postRotate((360.0 * e).toFloat(), 0f, -stickerH / 2f)
             }
         }
