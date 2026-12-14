@@ -17,6 +17,10 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+        // Phones only (no emulator x86 libs), keeps the APK much smaller.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     // Fixed key kept in the repo, so every build is signed the same way.
