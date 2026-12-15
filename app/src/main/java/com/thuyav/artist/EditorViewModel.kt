@@ -23,10 +23,10 @@ import kotlin.math.roundToInt
 
 class BgItem(val id: Long, val bitmap: Bitmap)
 
-class CharItem(val id: Long, val sticker: Bitmap?, val move: Move, val failed: Boolean = false) {
+class CharItem(val id: Long, val sticker: Bitmap?, val failed: Boolean = false) {
     val processing get() = sticker == null && !failed
-    fun copy(sticker: Bitmap? = this.sticker, move: Move = this.move, failed: Boolean = this.failed) =
-        CharItem(id, sticker, move, failed)
+    fun copy(sticker: Bitmap? = this.sticker, failed: Boolean = this.failed) =
+        CharItem(id, sticker, failed)
 }
 
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
@@ -50,7 +50,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     var zoomOn by mutableStateOf(true)
     var shakeOn by mutableStateOf(true)
-    var danceOn by mutableStateOf(true)
 
     var playing by mutableStateOf(false)
         private set
@@ -151,7 +150,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun addCharacters(uris: List<Uri>) {
         if (uris.isEmpty()) return
         val jobs = uris.map { u ->
-            val item = CharItem(nextId++, null, Move.entries[characters.size % Move.entries.size])
+            val item = CharItem(nextId++, null)
             characters.add(item)
             item.id to u
         }
@@ -171,10 +170,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setMove(index: Int, move: Move) {
-        if (index in characters.indices) characters[index] = characters[index].copy(move = move)
-    }
-
     fun moveCharacter(index: Int, delta: Int) = moveItem(characters, index, delta)
 
     fun removeCharacter(index: Int) {
@@ -192,11 +187,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun scene(): Scene = Scene(
         backgrounds = backgrounds.map { it.bitmap },
-        characters = characters.mapNotNull { c -> c.sticker?.let { Sprite(it, c.move) } },
+        characters = characters.mapNotNull { c -> c.sticker?.let { Sprite(it) } },
         clock = BeatClock(beats),
         zoom = zoomOn,
         shake = shakeOn,
-        dance = danceOn,
     )
 
     val stickersBusy get() = characters.any { it.processing }

@@ -14,15 +14,7 @@ import kotlin.math.sin
 const val OUT_W = 720
 const val OUT_H = 1280
 
-/** How a character sticker dances. */
-enum class Move(val label: String) {
-    HOP("Hop"),
-    SWAY("Sway"),
-    TILT("Tilt"),
-    SPIN("Spin"),
-}
-
-class Sprite(val bitmap: Bitmap, val move: Move)
+class Sprite(val bitmap: Bitmap)
 
 class Scene(
     val backgrounds: List<Bitmap>,
@@ -30,12 +22,21 @@ class Scene(
     val clock: BeatClock,
     val zoom: Boolean,
     val shake: Boolean,
-    val dance: Boolean,
 )
 
 /** Tells where a moment falls between the song's beats. */
 class BeatClock(private val beats: DoubleArray) {
     class Pos(val index: Int, val phase: Double, val interval: Double)
+
+    /** Typical time between two beats, in seconds. */
+    val interval: Double = run {
+        if (beats.size < 2) 0.5
+        else {
+            val d = DoubleArray(beats.size - 1) { beats[it + 1] - beats[it] }
+            d.sort()
+            max(0.2, d[d.size / 2])
+        }
+    }
 
     fun at(t: Double): Pos {
         if (beats.size < 2) return grid(t, 0.0, 0, 0.5)
@@ -63,8 +64,15 @@ class BeatClock(private val beats: DoubleArray) {
 /** Draws one video frame. Used by both the preview and the MP4 export. */
 class FrameRenderer {
     companion object {
-        /** A new background image comes in every this many beats. */
-        const val BEATS_PER_IMAGE = 4
+        /** A shot lasts at least this long before the next cut (cuts stay on the beat). */
+        const val MIN_SHOT_SEC = 2.5
+
+        /** How many beats one shot lasts: 4, or 8 for fast songs, so a shot is about 3-4 s. */
+        fun beatsPerShot(clock: BeatClock): Int {
+            var k = 4
+            while (k * clock.interval < MIN_SHOT_SEC && k < 32) k *= 2
+            return k
+        }
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -74,14 +82,28 @@ class FrameRenderer {
         canvas.drawColor(Color.BLACK)
         val pos = s.clock.at(t)
         val since = pos.phase * pos.interval
+        val k = beatsPerShot(s.clock)
+        val shot = Math.floorDiv(pos.index, k)
+        // 0 at the cut, 1 just before the next cut
+        val q = ((Math.floorMod(pos.index, k) + pos.phase) / k).toFloat()
 
-        // Background: changes on the beat, gentle zoom, shake on the beat.
+        // Camera: the whole frame slowly zooms in and pans a little; each cut starts a new move.
+        canvas.save()
+        if (s.zoom) {
+            val dir = if (Math.floorMod(shot, 2) == 0) 1f else -1f
+            val cs = 1f + 0.10f * q
+            val px = w * 0.03f * dir * (q - 0.5f)
+            val py = h * 0.012f * (q - 0.5f)
+            canvas.translate(w / 2f + px, h / 2f + py)
+            canvas.scale(cs, cs)
+            canvas.translate(-w / 2f, -h / 2f)
+        }
+
+        // Background: changes on the cut, shake on the beat.
         if (s.backgrounds.isNotEmpty()) {
-            val seg = Math.floorDiv(pos.index, BEATS_PER_IMAGE)
-            val bg = s.backgrounds[Math.floorMod(seg, s.backgrounds.size)]
-            val inSeg = (Math.floorMod(pos.index, BEATS_PER_IMAGE) + pos.phase) / BEATS_PER_IMAGE
-            var scale = max(w.toFloat() / bg.width, h.toFloat() / bg.height)
-            if (s.zoom) scale *= (1f + 0.08f * inSeg.toFloat())
+            val bg = s.backgrounds[Math.floorMod(shot, s.backgrounds.size)]
+            // a little bigger than the frame so the pan never shows an edge
+            var scale = max(w.toFloat() / bg.width, h.toFloat() / bg.height) * 1.08f
             var dx = 0f
             var dy = 0f
             if (s.shake) {
@@ -97,71 +119,43 @@ class FrameRenderer {
             canvas.drawBitmap(bg, m, paint)
         }
 
-        // Character stickers on top, each dancing on its own.
-        val list = s.characters
+        drawGroup(canvas, w, h, s.characters)
+        canvas.restore()
+    }
+
+    /**
+     * Characters stand big and overlapping as one group: one row for 1-2 characters,
+     * otherwise a back row and a front row. The middle ones are drawn last, so they sit on top.
+     */
+    private fun drawGroup(canvas: Canvas, w: Int, h: Int, list: List<Sprite>) {
         val n = list.size
         if (n == 0) return
-        val slotW = w.toFloat() / n
-        val targetH = h * when (n) {
-            1 -> 0.42f
-            2 -> 0.36f
-            3 -> 0.30f
-            else -> 0.26f
+        if (n <= 2) {
+            drawRow(canvas, w, list, cellH = h * 0.80f, bottom = h * 0.97f)
+        } else {
+            val back = n / 2
+            drawRow(canvas, w, list.subList(0, back), cellH = h * 0.50f, bottom = h * 0.60f)
+            drawRow(canvas, w, list.subList(back, n), cellH = h * 0.54f, bottom = h * 0.97f)
         }
-        val bottom = h * 0.88f
-        for (i in 0 until n) {
-            val sp = list[i]
-            val bmp = sp.bitmap
-            var sc = targetH / bmp.height
-            if (bmp.width * sc > slotW * 1.15f) sc = slotW * 1.15f / bmp.width
-            val sh = bmp.height * sc
-            val cx = slotW * (i + 0.5f)
+    }
 
+    private fun drawRow(canvas: Canvas, w: Int, row: List<Sprite>, cellH: Float, bottom: Float) {
+        val count = row.size
+        val left = w * 0.02f
+        val cellW = w * 0.96f / count
+        val mid = (count - 1) / 2f
+        // outer ones first, middle one last
+        val order = (0 until count).sortedByDescending { kotlin.math.abs(it - mid) }
+        for (i in order) {
+            val bmp = row[i].bitmap
+            // overlap: a sticker may be wider than its cell
+            val sc = minOf(cellH / bmp.height, cellW * 1.35f / bmp.width)
             m.reset()
             // origin at the sticker's bottom centre
             m.postTranslate(-bmp.width / 2f, -bmp.height.toFloat())
             m.postScale(sc, sc)
-            if (s.dance) applyMove(sp.move, pos, sh, w)
-            m.postTranslate(cx, bottom)
+            m.postTranslate(left + cellW * (i + 0.5f), bottom)
             canvas.drawBitmap(bmp, m, paint)
-        }
-    }
-
-    /** Fast start, slow finish: the big part of the motion lands right on the beat. */
-    private fun easeOut(x: Double): Double = 1 - (1 - x) * (1 - x) * (1 - x)
-
-    /** Peaks shortly after the beat, then eases back to rest by the next beat. */
-    private fun punch(p: Double): Double {
-        val attack = 0.18
-        return if (p < attack) easeOut(p / attack)
-        else {
-            val x = (p - attack) / (1 - attack)
-            1 - x * x * (3 - 2 * x)
-        }
-    }
-
-    private fun applyMove(move: Move, pos: BeatClock.Pos, stickerH: Float, w: Int) {
-        val p = pos.phase
-        val even = Math.floorMod(pos.index, 2) == 0
-        when (move) {
-            // jump up and land on the next beat
-            Move.HOP -> m.postTranslate(0f, (-stickerH * 0.16 * sin(PI * p)).toFloat())
-            // snaps to the other side right on the beat, then holds
-            Move.SWAY -> {
-                val dir = if (even) 1.0 else -1.0
-                val e = easeOut((p / 0.3).coerceAtMost(1.0))
-                m.postTranslate((w * 0.05 * dir * (2 * e - 1)).toFloat(), 0f)
-            }
-            // leans over right on the beat, then comes back
-            Move.TILT -> {
-                val dir = if (even) 1.0 else -1.0
-                m.postRotate((14.0 * dir * punch(p)).toFloat(), 0f, 0f)
-            }
-            // one quick full turn starting on every other beat
-            Move.SPIN -> if (even) {
-                val e = easeOut((p / 0.55).coerceAtMost(1.0))
-                m.postRotate((360.0 * e).toFloat(), 0f, -stickerH / 2f)
-            }
         }
     }
 }

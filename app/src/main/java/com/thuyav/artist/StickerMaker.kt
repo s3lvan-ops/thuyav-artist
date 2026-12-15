@@ -3,7 +3,6 @@ package com.thuyav.artist
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.PorterDuff
@@ -130,18 +129,27 @@ object StickerMaker {
         return Bitmap.createBitmap(src, minX, minY, maxX - minX + 1, maxY - minY + 1)
     }
 
+    /** Colour outline like the reference: cyan outside, then pink, then yellow next to the character. */
     private fun addOutline(src: Bitmap): Bitmap {
-        val stroke = max(5, (max(src.width, src.height) * 0.025f).toInt())
+        val stroke = max(8, (max(src.width, src.height) * 0.035f).toInt())
         val out = Bitmap.createBitmap(src.width + stroke * 2, src.height + stroke * 2, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val white = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
-        }
-        val steps = 24
-        for (r in floatArrayOf(stroke * 0.5f, stroke.toFloat())) {
-            for (i in 0 until steps) {
-                val a = 2 * PI * i / steps
-                canvas.drawBitmap(src, stroke + (cos(a) * r).toFloat(), stroke + (sin(a) * r).toFloat(), white)
+        val bands = listOf(
+            0xFF22E5FF.toInt() to floatArrayOf(0.75f, 1.0f),   // cyan
+            0xFFFF3DB4.toInt() to floatArrayOf(0.45f, 0.67f),  // pink
+            0xFFFFE53D.toInt() to floatArrayOf(0.15f, 0.34f),  // yellow
+        )
+        val steps = 32
+        for ((color, radii) in bands) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+            }
+            for (f in radii) {
+                val r = stroke * f
+                for (i in 0 until steps) {
+                    val a = 2 * PI * i / steps
+                    canvas.drawBitmap(src, stroke + (cos(a) * r).toFloat(), stroke + (sin(a) * r).toFloat(), p)
+                }
             }
         }
         canvas.drawBitmap(src, stroke.toFloat(), stroke.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))

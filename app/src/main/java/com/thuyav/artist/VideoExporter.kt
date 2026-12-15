@@ -101,7 +101,7 @@ class VideoExporter(private val context: Context) {
         try {
             val totalFrames = maxOf(1, ceil(audio.durationUs * FPS / 1_000_000.0).toInt())
             // The AAC encoder puts a short silence at the start, so the song plays that much later.
-            // Move the visuals by the same amount so moves stay on the beat.
+            // Move the visuals by the same amount so cuts and shakes stay on the beat.
             val audioDelaySec = audio.delayUs / 1_000_000.0
             for (i in 0 until totalFrames) {
                 val t = i.toDouble() / FPS - audioDelaySec

@@ -28,8 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -165,7 +163,6 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
                     canUp = i > 0,
                     canDown = i < vm.characters.size - 1,
                     enabled = !busy,
-                    onMove = { vm.setMove(i, it) },
                     onUp = { vm.moveCharacter(i, -1) },
                     onDown = { vm.moveCharacter(i, 1) },
                     onRemove = { vm.removeCharacter(i) },
@@ -175,9 +172,8 @@ fun EditorScreen(vm: EditorViewModel = viewModel()) {
 
         // 4. Effects
         Section("4. Effects") {
-            SwitchRow("Zoom", vm.zoomOn, !busy) { vm.zoomOn = it }
+            SwitchRow("Camera zoom", vm.zoomOn, !busy) { vm.zoomOn = it }
             SwitchRow("Shake", vm.shakeOn, !busy) { vm.shakeOn = it }
-            SwitchRow("Dance", vm.danceOn, !busy) { vm.danceOn = it }
         }
 
         // 5. Save
@@ -251,7 +247,6 @@ private fun ThumbCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CharacterRow(
     item: CharItem,
@@ -259,7 +254,6 @@ private fun CharacterRow(
     canUp: Boolean,
     canDown: Boolean,
     enabled: Boolean,
-    onMove: (Move) -> Unit,
     onUp: () -> Unit,
     onDown: () -> Unit,
     onRemove: () -> Unit,
@@ -285,16 +279,6 @@ private fun CharacterRow(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text("Character $number", fontWeight = FontWeight.SemiBold)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Move.entries.forEach { mv ->
-                    FilterChip(
-                        selected = item.move == mv,
-                        onClick = { onMove(mv) },
-                        label = { Text(mv.label) },
-                        enabled = enabled,
-                    )
-                }
-            }
             Row {
                 TextButton(onClick = onUp, enabled = enabled && canUp) { Text("◀") }
                 TextButton(onClick = onDown, enabled = enabled && canDown) { Text("▶") }
